@@ -1,0 +1,17 @@
+appname=asia.xiaoxaio.qdrant
+version=1.20.3
+display_name=Qdrant
+desc=Qdrant 向量数据库原生应用。提供 REST API（含内置 Dashboard 管理界面）与 gRPC 接口，数据保存在应用数据目录中。
+source=thirdparty
+platform=x86
+maintainer=xiaolu
+maintainer_url=https://github.com/xiaolu12-up
+distributor=xiaolu
+distributor_url=https://github.com/xiaolu12-up
+os_min_version=1.2.1200
+ctl_stop=true
+service_port=${wizard_http_port},${wizard_grpc_port}
+checkport=true
+disable_authorization_path=true
+desktop_uidir=ui
+desktop_applaunchname=asia.xiaoxaio.qdrant.dashboard

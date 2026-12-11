@@ -1,0 +1,78 @@
+[
+    {
+        "stepTitle": "端口配置",
+        "items": [
+            {
+                "type": "tips",
+                "helpText": "HTTP 端口提供 REST API 与内置 Dashboard 管理界面；gRPC 端口供 gRPC 客户端使用。两个端口不能与 NAS 上其他服务冲突。"
+            },
+            {
+                "type": "text",
+                "field": "wizard_http_port",
+                "label": "HTTP 服务端口",
+                "initValue": "6333",
+                "rules": [
+                    {
+                        "required": true,
+                        "message": "请输入 HTTP 端口"
+                    },
+                    {
+                        "pattern": "^[0-9]{1,5}$",
+                        "message": "端口必须为数字"
+                    }
+                ]
+            },
+            {
+                "type": "text",
+                "field": "wizard_grpc_port",
+                "label": "gRPC 服务端口",
+                "initValue": "6334",
+                "rules": [
+                    {
+                        "required": true,
+                        "message": "请输入 gRPC 端口"
+                    },
+                    {
+                        "pattern": "^[0-9]{1,5}$",
+                        "message": "端口必须为数字"
+                    }
+                ]
+            },
+            {
+                "type": "select",
+                "field": "wizard_bind_host",
+                "label": "监听范围",
+                "initValue": "auto",
+                "options": [
+                    {
+                        "label": "双栈（IPv6 优先，未启用时回退 IPv4）",
+                        "value": "auto"
+                    },
+                    {
+                        "label": "仅 IPv4（所有网卡）",
+                        "value": "ipv4"
+                    },
+                    {
+                        "label": "仅本机 127.0.0.1（外部无法连接）",
+                        "value": "loopback"
+                    }
+                ]
+            }
+        ]
+    },
+    {
+        "stepTitle": "安全",
+        "items": [
+            {
+                "type": "password",
+                "field": "wizard_api_key",
+                "label": "API Key（留空则不启用鉴权）",
+                "initValue": ""
+            },
+            {
+                "type": "tips",
+                "helpText": "Qdrant 监听所有网卡，局域网内任何设备均可访问。若 NAS 会暴露到公网，强烈建议设置 API Key；Dashboard 打开时会提示输入该 Key。"
+            }
+        ]
+    }
+]

@@ -1,0 +1,23 @@
+[
+    {
+        "stepTitle": "数据清理",
+        "items": [
+            {
+                "type": "radio",
+                "field": "wizard_uninstall_data",
+                "label": "是否删除向量库数据",
+                "initValue": "keep",
+                "options": [
+                    {
+                        "label": "保留数据（默认）",
+                        "value": "keep"
+                    },
+                    {
+                        "label": "删除全部向量数据",
+                        "value": "delete"
+                    }
+                ]
+            }
+        ]
+    }
+]

@@ -1,0 +1,16 @@
+# 默认自动处理文本行尾
+* text=auto
+
+# shell 脚本与配置必须保持 LF（fnOS/Linux 上 CRLF 会导致无法执行）
+fpk/cmd/* text eol=lf
+fpk/config/* text eol=lf
+fpk/wizard/* text eol=lf
+fpk/manifest text eol=lf
+fpk/app/ui/config text eol=lf
+scripts/*.sh text eol=lf
+
+# 二进制文件
+*.png binary
+*.fpk binary
+*.tar.gz binary
+*.zip binary

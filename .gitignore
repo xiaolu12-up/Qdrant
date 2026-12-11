@@ -1,0 +1,23 @@
+# 开发者签名材料 —— 严禁提交（私钥泄露将导致 anyone 可冒名发布）
+tools/
+developer.key
+developer.crt
+*.key
+*.crt
+*.pem
+
+# 构建产物与大体积二进制（构建脚本可重新生成）
+*.fpk
+fpk/app/bin/qdrant
+fpk/app/static/
+qdrant-inspect.tar.gz
+dist-qdrant.zip
+
+# 本地文档快照
+.docs-tmp/
+
+# 系统文件
+Thumbs.db
+.DS_Store
+__pycache__/
+*.pyc

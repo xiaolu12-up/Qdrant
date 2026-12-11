@@ -1,0 +1,16 @@
+{
+    ".url": {
+        "asia.xiaoxaio.qdrant.dashboard": {
+            "title": "Qdrant",
+            "icon": "images/icon_{0}.png",
+            "type": "url",
+            "protocol": "http",
+            "port": "${wizard_http_port}",
+            "url": "/dashboard",
+            "allUsers": false,
+            "control": {
+                "accessPerm": "readonly"
+            }
+        }
+    }
+}

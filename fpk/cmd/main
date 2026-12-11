@@ -1,0 +1,238 @@
+#!/bin/bash
+# ============================================================================
+# Qdrant 向量数据库 - fnOS 原生应用运行控制脚本
+#
+# 功能：处理 start / stop / status 三种运行控制命令
+# 依赖的系统环境变量：TRIM_APPDEST / TRIM_PKGVAR / TRIM_PKGETC / TRIM_TEMP_LOGFILE
+# 依赖的向导变量：wizard_http_port / wizard_grpc_port / wizard_api_key
+# ============================================================================
+
+LOG_FILE="${TRIM_PKGVAR}/qdrant.log"
+PID_FILE="${TRIM_PKGVAR}/qdrant.pid"
+CONFIG_FILE="${TRIM_PKGETC}/config.yaml"
+BIN_FILE="${TRIM_APPDEST}/bin/qdrant"
+STORAGE_DIR="${TRIM_PKGVAR}/storage"
+SNAPSHOT_DIR="${TRIM_PKGVAR}/snapshots"
+STATIC_SRC="${TRIM_APPDEST}/static"      # 随包分发的 Dashboard 前端资源
+STATIC_LINK="${TRIM_PKGVAR}/static"      # Qdrant 按 cwd 下的 ./static 查找
+
+# 向导变量缺省值（未提供向导环境时仍可启动）
+HTTP_PORT="${wizard_http_port:-6333}"
+GRPC_PORT="${wizard_grpc_port:-6334}"
+API_KEY="${wizard_api_key:-}"
+# 监听范围：auto=双栈（IPv6 优先，未启用时回退 IPv4）/ ipv4=仅 IPv4 全接口 / loopback=仅本机
+BIND_MODE="${wizard_bind_host:-auto}"
+case "$BIND_MODE" in
+    auto|ipv4|loopback) ;;
+    *) BIND_MODE="auto" ;;
+esac
+readonly READY_TIMEOUT=30
+
+log_msg() {
+    # 功能：追加一行应用日志；参数 $1 为日志内容
+    echo "$(date '+%Y-%m-%d %H:%M:%S') - $1" >> "$LOG_FILE"
+}
+
+fail() {
+    # 功能：输出用户可见错误并退出；参数 $1 为简短可执行的失败原因
+    echo "$1" > "$TRIM_TEMP_LOGFILE"
+    log_msg "start failed: $1"
+    exit 1
+}
+
+check_process() {
+    # 功能：检查进程是否存活；参数 $1 为 PID；返回 0 表示存活
+    kill -0 "$1" 2>/dev/null
+}
+
+is_port_number() {
+    # 功能：校验端口号格式与范围；参数 $1 为端口字符串；返回 0 表示合法
+    [[ "$1" =~ ^[0-9]{1,5}$ ]] && (( 1 <= "$1" && "$1" <= 65535 ))
+}
+
+write_config() {
+    # 功能：由向导变量生成 Qdrant 配置文件（含 API Key，权限收紧为 600）
+    # 注意：每次 start 重新生成，手工修改会被覆盖
+    # 监听范围由 BIND_MODE 决定：
+    #   auto    -> 系统启用 IPv6 时用 ::（双栈，同时接受 IPv4/IPv6），否则回退 0.0.0.0
+    #   ipv4    -> 0.0.0.0（所有网卡的 IPv4）
+    #   loopback-> 127.0.0.1（仅本机访问，局域网不可连）
+    local bind_host="0.0.0.0"
+    case "$BIND_MODE" in
+        loopback)
+            bind_host="127.0.0.1"
+            ;;
+        auto)
+            if [[ -f /proc/net/if_inet6 ]]; then
+                bind_host="::"
+            fi
+            ;;
+    esac
+    # YAML 值必须加引号：:: 以冒号开头是非法裸标量；api_key 做转义防注入 YAML
+    local safe_key="${API_KEY//\\/\\\\}"
+    safe_key="${safe_key//\"/\\\"}"
+    {
+        echo "storage:"
+        echo "  storage_path: ${STORAGE_DIR}"
+        echo "  snapshots_path: ${SNAPSHOT_DIR}"
+        echo "service:"
+        echo "  host: \"${bind_host}\""
+        echo "  http_port: ${HTTP_PORT}"
+        echo "  grpc_port: ${GRPC_PORT}"
+        if [[ -n "$API_KEY" ]]; then
+            echo "  api_key: \"${safe_key}\""
+        fi
+        echo "telemetry_disabled: true"
+    } > "$CONFIG_FILE"
+    chmod 600 "$CONFIG_FILE"
+    log_msg "config written (bind mode: ${BIND_MODE}, host: ${bind_host})"
+}
+
+wait_ready() {
+    # 功能：在 READY_TIMEOUT 秒内轮询 Qdrant /readyz，确认服务真正就绪
+    # 返回：0 就绪，1 超时（仅判定后台进程已创建不代表服务可用）
+    local count=0
+    while (( count < READY_TIMEOUT )); do
+        if curl -fsS --max-time 2 "http://127.0.0.1:${HTTP_PORT}/readyz" > /dev/null 2>&1; then
+            return 0
+        fi
+        sleep 1
+        count=$((count + 1))
+    done
+    return 1
+}
+
+status_app() {
+    # 功能：依据 PID 文件判断服务是否运行；返回 0 运行，1 未运行
+    if [[ -f "$PID_FILE" ]]; then
+        local pid
+        pid="$(head -n 1 "$PID_FILE" | tr -d '[:space:]')"
+        if [[ -n "$pid" ]] && check_process "$pid"; then
+            return 0
+        fi
+        rm -f "$PID_FILE"
+    fi
+    return 1
+}
+
+resolve_storage_dirs() {
+    # 功能：计算存储目录（固定为应用数据目录，跟随安装时选择的存储空间）
+    STORAGE_DIR="${TRIM_PKGVAR}/storage"
+    SNAPSHOT_DIR="${TRIM_PKGVAR}/snapshots"
+    log_msg "data=${STORAGE_DIR}"
+}
+
+write_storage_note() {
+    # 功能：在存储根目录写一份"数据存储位置"说明文件，方便用户在文件管理器中直接确认
+    local note_file="${STORAGE_DIR%/*}/Qdrant-数据存储位置.txt"
+    {
+        echo "Qdrant 向量数据库 - 数据存储说明"
+        echo "====================================="
+        echo "生成时间：$(date '+%Y-%m-%d %H:%M:%S')"
+        echo ""
+        echo "向量数据：${STORAGE_DIR}"
+        echo "快照目录：${SNAPSHOT_DIR}"
+        echo "当前占用：$(du -sh "$STORAGE_DIR" 2>/dev/null | cut -f1)"
+        echo ""
+        echo "注意：storage 目录为 Qdrant 内部数据，请勿手动修改或删除其中文件，"
+        echo "否则集合会损坏。备份请复制整个 storage 目录，或使用 Qdrant 快照功能。"
+    } > "$note_file"
+    log_msg "storage note written to ${note_file}"
+}
+
+stop_app() {
+    # 功能：停止服务，先 TERM 后 KILL，并清理 PID 文件
+    log_msg "Stopping Qdrant..."
+
+    if [[ ! -f "$PID_FILE" ]]; then
+        return 0
+    fi
+
+    local pid
+    pid="$(head -n 1 "$PID_FILE" | tr -d '[:space:]')"
+
+    if [[ -z "$pid" ]] || ! check_process "$pid"; then
+        rm -f "$PID_FILE"
+        return 0
+    fi
+
+    kill -TERM "$pid" 2>> "$LOG_FILE" || true
+
+    local count=0
+    while check_process "$pid" && (( count < 15 )); do
+        sleep 1
+        count=$((count + 1))
+    done
+
+    if check_process "$pid"; then
+        kill -KILL "$pid" 2>> "$LOG_FILE" || true
+    fi
+
+    rm -f "$PID_FILE"
+}
+
+start_app() {
+    # 功能：启动服务；启动前校验配置与二进制，启动后确认就绪，失败时向用户说明原因
+    if status_app; then
+        return 0
+    fi
+
+    if ! is_port_number "$HTTP_PORT" || ! is_port_number "$GRPC_PORT"; then
+        fail "启动失败：端口配置无效（HTTP=${HTTP_PORT}，gRPC=${GRPC_PORT}），请在应用设置中填写 1-65535 之间的数字端口。"
+    fi
+
+    if [[ ! -x "$BIN_FILE" ]]; then
+        fail "启动失败：未找到可执行的 Qdrant 程序（${BIN_FILE}），当前应用包可能缺少对应架构的二进制文件，请重新安装应用。"
+    fi
+
+    resolve_storage_dirs
+    mkdir -p "$STORAGE_DIR" "$SNAPSHOT_DIR"
+
+    # 在存储根目录写入数据位置说明（零依赖的醒目提示，文件管理器可见）
+    write_storage_note
+    log_msg "Starting Qdrant (http=${HTTP_PORT}, grpc=${GRPC_PORT})"
+    write_config
+
+    # Dashboard 前端资源：把随包的 static 目录软链到 cwd（缺失时 /dashboard 返回 404）
+    if [[ -f "$STATIC_SRC/index.html" ]]; then
+        ln -sfn "$STATIC_SRC" "$STATIC_LINK"
+    else
+        rm -f "$STATIC_LINK"
+        log_msg "warning: static UI assets not found at ${STATIC_SRC}, /dashboard will 404"
+    fi
+
+    # 切换到可写的数据目录再启动：Qdrant 会在 cwd 创建 .qdrant-initialized 标记
+    cd "$TRIM_PKGVAR" || fail "启动失败：数据目录不可写（${TRIM_PKGVAR}）。"
+    "$BIN_FILE" --config-path "$CONFIG_FILE" >> "$LOG_FILE" 2>&1 &
+    echo "$!" > "$PID_FILE"
+
+    if ! wait_ready; then
+        log_msg "readiness check failed after ${READY_TIMEOUT}s, stopping process"
+        stop_app
+        # 把 Qdrant 自身输出的最后一行错误带进用户提示，便于定位（如配置解析错误）
+        local last_err
+        last_err="$(tail -n 1 "$LOG_FILE" | tr -d '\r' | cut -c1-200)"
+        fail "启动失败：Qdrant 未就绪（${last_err}）。请查看应用日志 ${LOG_FILE}。"
+    fi
+
+    log_msg "Qdrant started, pid=$(cat "$PID_FILE")"
+}
+
+case "$1" in
+    start)
+        start_app
+        ;;
+    stop)
+        stop_app
+        ;;
+    status)
+        if status_app; then
+            exit 0
+        fi
+        exit 3
+        ;;
+    *)
+        echo "Unknown command: $1" > "$TRIM_TEMP_LOGFILE"
+        exit 1
+        ;;
+esac

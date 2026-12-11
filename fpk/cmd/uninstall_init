@@ -1,0 +1,11 @@
+#!/bin/bash
+# 卸载前执行。根据卸载向导的选择决定是否删除向量库数据。
+# 默认保留数据（wizard_uninstall_data != delete 时不做任何删除）。
+DATA_DIR="${TRIM_PKGVAR}/storage"
+SNAPSHOT_DIR="${TRIM_PKGVAR}/snapshots"
+
+if [[ "${wizard_uninstall_data:-keep}" == "delete" ]]; then
+    rm -rf "${DATA_DIR:?}" "${SNAPSHOT_DIR:?}"
+fi
+
+exit 0

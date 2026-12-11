@@ -1,0 +1,10 @@
+#!/bin/bash
+# 配置变更应用后执行：重启服务，使新的向导变量（端口 / API Key）生效。
+# 文档未说明系统在配置变更后是否自动重启应用，这里显式重启；
+# cmd/main 的 start 已做幂等保护（运行中不会重复启动）。
+MAIN="${TRIM_APPDEST}/../cmd/main"
+
+if [[ -x "$MAIN" ]]; then
+    "$MAIN" stop || true
+    "$MAIN" start
+fi
