@@ -20,8 +20,8 @@ STATIC_LINK="${TRIM_PKGVAR}/static"      # Qdrant 按 cwd 下的 ./static 查找
 HTTP_PORT="${wizard_http_port:-6333}"
 GRPC_PORT="${wizard_grpc_port:-6334}"
 API_KEY="${wizard_api_key:-}"
-# 监听范围：auto=双栈（IPv6 优先，未启用时回退 IPv4）/ ipv4=仅 IPv4 全接口 / loopback=仅本机
-BIND_MODE="${wizard_bind_host:-auto}"
+# 监听范围：loopback=仅本机（默认）/ auto=双栈（IPv6 优先，未启用时回退 IPv4）/ ipv4=仅 IPv4 全接口
+BIND_MODE="${wizard_bind_host:-loopback}"
 case "$BIND_MODE" in
     auto|ipv4|loopback) ;;
     *) BIND_MODE="auto" ;;

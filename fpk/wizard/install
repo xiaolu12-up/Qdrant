@@ -42,8 +42,12 @@
                 "type": "select",
                 "field": "wizard_bind_host",
                 "label": "监听范围",
-                "initValue": "auto",
+                "initValue": "loopback",
                 "options": [
+                    {
+                        "label": "仅本机 127.0.0.1（外部无法连接）",
+                        "value": "loopback"
+                    },
                     {
                         "label": "双栈（IPv6 优先，未启用时回退 IPv4）",
                         "value": "auto"

@@ -69,7 +69,7 @@ Qdrant/
 | `wizard_http_port` | REST API + Dashboard 端口（参与启动前端口检查） | 6333 |
 | `wizard_grpc_port` | gRPC 端口（同样参与端口检查） | 6334 |
 | `wizard_api_key` | 可选，留空不启用鉴权 | 空 |
-| `wizard_bind_host` | 监听范围：`auto` 双栈（IPv6 优先，未启用回退 IPv4）/ `ipv4` 仅 IPv4 / `loopback` 仅本机 | auto |
+| `wizard_bind_host` | 监听范围：`loopback` 仅本机 / `auto` 双栈（IPv6 优先，未启用回退 IPv4）/ `ipv4` 仅 IPv4 | loopback |
 
 数据固定存储在应用数据目录（`TRIM_PKGVAR/storage`），位置跟随安装时选择的存储空间；如需把数据放到其他卷，重装应用时选择目标存储空间即可。
 
